@@ -10,7 +10,8 @@
     { "type": "wokwi-led", "id": "led_green", "top": -40, "left": 230, "attrs": { "color": "green" } },
     { "type": "wokwi-led", "id": "led_blue", "top": 60, "left": 250, "attrs": { "color": "blue" } },
     { "type": "wokwi-led", "id": "led_red", "top": 160, "left": 250, "attrs": { "color": "red" } },
-    { "type": "wokwi-relay-module", "id": "relay1", "top": -180, "left": 190, "attrs": {} }
+    { "type": "wokwi-relay-module", "id": "relay1", "top": -180, "left": 190, "attrs": {} },
+    { "type": "wokwi-stepper-motor", "id": "fan1", "top": 220, "left": 50, "attrs": {} }
   ],
   "connections": [
     [ "esp:TX", "$serialMonitor:RX", "", [] ],
@@ -31,7 +32,11 @@
     [ "relay1:VCC", "esp:VIN", "red", [ "v0" ] ],
     [ "relay1:GND", "esp:GND.2", "black", [ "v0" ] ],
     [ "btn1:1.l", "esp:33", "yellow", [ "v0" ] ],
-    [ "btn1:2.l", "esp:GND.1", "black", [ "v0" ] ]
+    [ "btn1:2.l", "esp:GND.1", "black", [ "v0" ] ],
+    [ "esp:18", "fan1:A1", "purple", [ "v0" ] ],
+    [ "fan1:A2", "esp:GND.1", "black", [ "v0" ] ],
+    [ "fan1:B1", "esp:VIN", "red", [ "v0" ] ],
+    [ "fan1:B2", "esp:GND.1", "black", [ "v0" ] ]
   ],
   "dependencies": {}
 }

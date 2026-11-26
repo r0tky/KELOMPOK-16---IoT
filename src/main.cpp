@@ -85,11 +85,15 @@ float mapMoisture(float avgADC) {
 
 /**
  * PWM kipas: gabungan kelembapan tanah + suhu udara (dari DHT22).
+ * Kipas mati jika tanah cukup basah (> 80%).
  * Semakin kering & semakin panas → kipas semakin kencang.
  */
 uint8_t computeFanPWM(float moisturePct, float temperature) {
-    // Base PWM dari kelembapan tanah (0–200)
-    float basePWM = (100.0 - moisturePct) / 100.0 * 200.0;
+    // Kipas mati jika tanah sudah basah
+    if (moisturePct > 80.0) return 0;
+
+    // Skala: 0% moisture → PWM 255, 80% moisture → PWM 0
+    float basePWM = (80.0 - moisturePct) / 80.0 * 200.0;
 
     // Bonus PWM dari suhu (jika > 30°C, tambah hingga 55)
     float tempBonus = 0.0;
