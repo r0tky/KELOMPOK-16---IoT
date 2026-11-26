@@ -23,6 +23,7 @@ ADC_MAX = 4095
 RAIN_ON_PCT = 30
 RAIN_OFF_PCT = 20
 LIGHT_OPEN_PCT = 40
+HUMIDITY_HIGH_PCT = 85
 RAIN_CLEAR_MS = 5000
 INTERVAL_SERVO_MS = 15
 LIMIT_TIMEOUT_MS = 8000
@@ -57,6 +58,8 @@ class FishSlideSystem:
         self.ldr_raw = 0
         self.rain_pct = 0
         self.terang_pct = 0
+        self.suhu_c = None        # Suhu Celsius dari DHT22
+        self.kelembaban_pct = None # Kelembapan relatif (%) dari DHT22
         self.limit_buka = False
         self.limit_tutup = False
         
@@ -154,6 +157,10 @@ class FishSlideSystem:
                 self.reda_aktif = False
 
         if not self.hujan_terdeteksi and self.terang_pct >= LIGHT_OPEN_PCT:
+            # Cek kelembapan: jika terlalu tinggi, tetap tutup
+            if self.kelembaban_pct is not None and self.kelembaban_pct >= HUMIDITY_HIGH_PCT:
+                self.set_target(SERVO_ANGLE_CLOSED, "humidity_high")
+                return
             self.set_target(SERVO_ANGLE_OPEN, "rain_stopped_and_bright")
 
     def update_servo(self):
@@ -197,7 +204,7 @@ class FishSlideSystem:
         else:
             self.led_mode = "BLINK_300"
 
-    def step(self, dt_ms=15, rain_pct=None, terang_pct=None, limit_buka=None, limit_tutup=None):
+    def step(self, dt_ms=15, rain_pct=None, terang_pct=None, limit_buka=None, limit_tutup=None, suhu_c=None, kelembaban_pct=None):
         self.now_ms += dt_ms
         if rain_pct is not None:
             self.rain_pct = max(0, min(100, rain_pct))
@@ -207,6 +214,10 @@ class FishSlideSystem:
             self.limit_buka = limit_buka
         if limit_tutup is not None:
             self.limit_tutup = limit_tutup
+        if suhu_c is not None:
+            self.suhu_c = suhu_c
+        if kelembaban_pct is not None:
+            self.kelembaban_pct = kelembaban_pct
 
         if self.mode_otomatis:
             self.evaluasi_otomatis()
@@ -232,7 +243,9 @@ class FishSlideSystem:
                 "rain_pct": self.rain_pct,
                 "ldr_raw": int((100 - self.terang_pct) * ADC_MAX / 100),
                 "light_pct": self.terang_pct,
-                "raining": self.hujan_terdeteksi
+                "raining": self.hujan_terdeteksi,
+                "temp_c": self.suhu_c if self.suhu_c is not None else None,
+                "humidity": self.kelembaban_pct if self.kelembaban_pct is not None else None
             },
             "cover": {
                 "status": self.status,
@@ -440,8 +453,8 @@ class TestFishSlideScenarios(unittest.TestCase):
         self.assertEqual(self.sys.status, STATUS_CLOSED)
 
     def test_11_validasi_skema_payload_telemetri(self):
-        """Memvalidasi struktur dan kelengkapan field JSON telemetri"""
-        self.sys.step(15, rain_pct=45, terang_pct=85, limit_buka=True)
+        """Memvalidasi struktur dan kelengkapan field JSON telemetri (termasuk DHT22)"""
+        self.sys.step(15, rain_pct=45, terang_pct=85, limit_buka=True, suhu_c=28.5, kelembaban_pct=72.3)
         raw_json = self.sys.generate_telemetry_json(seq=42)
         data = json.loads(raw_json)
 
@@ -452,6 +465,8 @@ class TestFishSlideScenarios(unittest.TestCase):
         self.assertIn("cover", data)
         self.assertEqual(data["sensor"]["rain_pct"], 45)
         self.assertEqual(data["sensor"]["light_pct"], 85)
+        self.assertEqual(data["sensor"]["temp_c"], 28.5)
+        self.assertEqual(data["sensor"]["humidity"], 72.3)
         self.assertTrue(data["cover"]["limit_open"])
         self.assertFalse(data["cover"]["limit_closed"])
 
@@ -511,6 +526,36 @@ class TestFishSlideScenarios(unittest.TestCase):
         self.assertEqual(expected_topics["telemetry"], "unib/fishslide/kelompok16/node01/telemetry")
         self.assertEqual(expected_topics["status"], "unib/fishslide/kelompok16/node01/status")
         self.assertEqual(expected_topics["event"], "unib/fishslide/kelompok16/node01/event")
+
+    def test_15_kelembaban_tinggi_tutup_penutup(self):
+        """Jika kelembapan >= 85% meskipun tidak hujan dan cuaca terang, penutup tetap tertutup"""
+        # Awal: posisi terbuka, cuaca terang, tidak hujan
+        self.sys.step(15, rain_pct=0, terang_pct=80, limit_buka=True, limit_tutup=False,
+                      suhu_c=30.0, kelembaban_pct=90.0)
+
+        # Kelembapan tinggi harus memicu penutupan
+        self.assertEqual(self.sys.servo_target, SERVO_ANGLE_CLOSED)
+        event_details = [e.get("detail") for e in self.sys.events]
+        self.assertIn("humidity_high", event_details)
+
+    def test_16_kelembaban_normal_buka_penutup(self):
+        """Jika kelembapan normal (< 85%) dan cuaca terang setelah hujan reda, penutup terbuka"""
+        # Mulai dengan hujan lalu reda
+        self.sys.step(15, rain_pct=80, limit_buka=False, limit_tutup=True,
+                      suhu_c=25.0, kelembaban_pct=60.0)
+        while self.sys.servo_angle < 90:
+            self.sys.step(15)
+        self.sys.step(15, limit_tutup=True)
+
+        # Hujan reda + cuaca terang + kelembapan normal
+        for _ in range(400):
+            self.sys.step(15, rain_pct=0, terang_pct=70, limit_tutup=False,
+                          kelembaban_pct=55.0)
+
+        # Harus buka karena kelembapan normal
+        self.assertEqual(self.sys.servo_target, SERVO_ANGLE_OPEN)
+        event_details = [e.get("detail") for e in self.sys.events]
+        self.assertIn("rain_stopped_and_bright", event_details)
 
 
 if __name__ == "__main__":

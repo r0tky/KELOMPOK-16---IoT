@@ -4,7 +4,10 @@
 #include <PubSubClient.h>
 #include <ESP32Servo.h>
 #include <ArduinoJson.h>
+#include <DHT.h>
 #include <esp_random.h>
+#include <esp_task_wdt.h>
+#include <Preferences.h>
 
 // ===================== Pemetaan GPIO =====================
 const uint8_t PIN_RAIN        = 34;  // Potensiometer (simulasi sensor hujan), ADC1
@@ -12,6 +15,7 @@ const uint8_t PIN_LDR         = 35;  // Photoresistor, ADC1
 const uint8_t PIN_SERVO       = 18;  // Servo SG90
 const uint8_t PIN_LIMIT_OPEN  = 25;  // Pushbutton hijau: limit terbuka
 const uint8_t PIN_LIMIT_CLOSE = 26;  // Pushbutton merah: limit tertutup
+const uint8_t PIN_DHT         = 4;   // DHT22 suhu & kelembapan
 const uint8_t PIN_LED         = 27;  // LED indikator status
 
 // ===================== Identitas perangkat =====================
@@ -38,15 +42,19 @@ const unsigned long HTTP_INTERVAL_MS = 10000;
 const int ADC_MAX = 4095;
 // Ubah ke false jika saat uji ternyata terang membuat nilai ADC NAIK
 const bool LDR_TERANG_NILAI_RENDAH = true;
+const float DHT_INVALID = -999.0;  // Penanda pembacaan DHT gagal
 
 // ===================== Ambang logika otomatis =====================
 const int RAIN_ON_PCT     = 30;
 const int RAIN_OFF_PCT    = 20;
 const int LIGHT_OPEN_PCT  = 40;
+const int HUMIDITY_HIGH_PCT = 85;  // Kelembapan tinggi: tutup penutup
 const unsigned long RAIN_CLEAR_MS = 5000;  // Simulasi; alat nyata: beberapa menit
 
 // ===================== Konfigurasi waktu dan servo =====================
+const unsigned long WDT_TIMEOUT_S        = 10;   // Watchdog: auto-reset jika hang > 10 detik
 const unsigned long INTERVAL_SENSOR_MS    = 500;
+const unsigned long INTERVAL_DHT_MS      = 2000;  // DHT22 butuh minimal 2 detik antar pembacaan
 const unsigned long INTERVAL_TELEMETRI_MS = 1000;
 const unsigned long INTERVAL_SERVO_MS     = 15;
 const unsigned long DEBOUNCE_MS           = 30;
@@ -88,6 +96,12 @@ void updateTombol(Tombol& t, unsigned long now) {
   }
 }
 
+// ===================== Objek sensor =====================
+DHT dht(PIN_DHT, DHT22);
+
+// ===================== Penyimpanan persistensi (NVS) =====================
+Preferences prefs;
+
 // ===================== Variabel =====================
 Servo penutup;
 int servoAngle  = SERVO_ANGLE_OPEN;
@@ -111,6 +125,9 @@ bool ledState = false;
 
 int rainRaw = 0, ldrRaw = 0;
 int rainPct = 0, terangPct = 0;
+float suhuC = DHT_INVALID;         // Suhu Celsius dari DHT22
+float kelembabanPct = DHT_INVALID;  // Kelembapan relatif (%) dari DHT22
+unsigned long tDhtTerakhir = 0;
 unsigned long nomorPaket = 0;
 
 // Jaringan
@@ -170,6 +187,10 @@ void kirimTelemetri() {
   sensor["ldr_raw"]   = ldrRaw;
   sensor["light_pct"] = terangPct;
   sensor["raining"]   = hujanTerdeteksi;
+  if (suhuC != DHT_INVALID) {
+    sensor["temp_c"]    = serialized(String(suhuC, 1));
+    sensor["humidity"]  = serialized(String(kelembabanPct, 1));
+  }
 
   JsonObject cover = doc["cover"].to<JsonObject>();
   cover["status"]       = namaStatus(status);
@@ -199,12 +220,18 @@ void updateServo() {
 }
 
 // ===================== Perintah (Serial dan MQTT) =====================
+void simpanMode() {
+  prefs.putBool("auto", modeOtomatis);
+}
+
 void jalankanPerintah(char cmd, const char* sumber) {
   if (cmd == 'a') {
     modeOtomatis = true;
+    simpanMode();
     kirimEvent("mode_change", "AUTO");
   } else if (cmd == 'o') {
     modeOtomatis = false;
+    simpanMode();
     kirimEvent("mode_change", "MANUAL");
     if (status == ST_FAULT && servoTarget == SERVO_ANGLE_OPEN) {
       sudahTiba = false;
@@ -216,6 +243,7 @@ void jalankanPerintah(char cmd, const char* sumber) {
     }
   } else if (cmd == 'c') {
     modeOtomatis = false;
+    simpanMode();
     kirimEvent("mode_change", "MANUAL");
     if (status == ST_FAULT && servoTarget == SERVO_ANGLE_CLOSED) {
       sudahTiba = false;
@@ -305,6 +333,11 @@ void evaluasiOtomatis(unsigned long now) {
   }
 
   if (!hujanTerdeteksi && terangPct >= LIGHT_OPEN_PCT) {
+    // Cek juga kelembapan: jika terlalu tinggi, tetap tutup
+    if (kelembabanPct != DHT_INVALID && kelembabanPct >= HUMIDITY_HIGH_PCT) {
+      setTarget(SERVO_ANGLE_CLOSED, "humidity_high");
+      return;
+    }
     setTarget(SERVO_ANGLE_OPEN, "rain_stopped_and_bright");
   }
 }
@@ -363,6 +396,13 @@ void updateLed(unsigned long now) {
 }
 
 // ===================== Pembacaan sensor =====================
+void prosesDHT(unsigned long now) {
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  if (!isnan(t)) suhuC = t;
+  if (!isnan(h)) kelembabanPct = h;
+}
+
 void prosesSensor(unsigned long now) {
   rainRaw = analogRead(PIN_RAIN);
   ldrRaw  = analogRead(PIN_LDR);
@@ -455,6 +495,14 @@ void setup() {
   Serial.begin(115200);
   analogReadResolution(12);
 
+  // Inisialisasi Watchdog Timer: auto-reset jika loop() hang
+  esp_task_wdt_init(WDT_TIMEOUT_S, true);
+  esp_task_wdt_add(NULL);
+
+  // Muat preferensi mode terakhir dari NVS (Non-Volatile Storage)
+  prefs.begin("fishslide", false);
+  modeOtomatis = prefs.getBool("auto", true);  // Default: AUTO
+
   pinMode(PIN_LIMIT_OPEN,  INPUT_PULLUP);
   pinMode(PIN_LIMIT_CLOSE, INPUT_PULLUP);
   pinMode(PIN_LED, OUTPUT);
@@ -464,6 +512,9 @@ void setup() {
   penutup.setPeriodHertz(50);
   penutup.attach(PIN_SERVO, 500, 2400);
   penutup.write(servoAngle);
+
+  // Inisialisasi DHT22
+  dht.begin();
 
   // Susun nama topik dan Client ID unik
   snprintf(topicTelemetry, sizeof(topicTelemetry), "%s/telemetry", TOPIC_PREFIX);
@@ -485,11 +536,14 @@ void setup() {
   }
   tWifiCoba = millis();
 
-  kirimEvent("boot", "FishSlide Kelompok 16: MQTT dan HTTP");
+  kirimEvent("boot", "FishSlide Kelompok 16: MQTT, HTTP, DHT22");
 }
 
 void loop() {
   unsigned long now = millis();
+
+  // Reset watchdog setiap iterasi loop — jika tidak dipanggil dalam 10s, ESP32 auto-reset
+  esp_task_wdt_reset();
 
   updateTombol(limitBuka, now);
   updateTombol(limitTutup, now);
@@ -497,6 +551,12 @@ void loop() {
   if (now - tSensorTerakhir >= INTERVAL_SENSOR_MS) {
     tSensorTerakhir = now;
     prosesSensor(now);
+  }
+
+  // DHT22 memerlukan interval minimal 2 detik
+  if (now - tDhtTerakhir >= INTERVAL_DHT_MS) {
+    tDhtTerakhir = now;
+    prosesDHT(now);
   }
 
   if (now - tServoTerakhir >= INTERVAL_SERVO_MS) {

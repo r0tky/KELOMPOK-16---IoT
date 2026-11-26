@@ -10,7 +10,8 @@
     { "type": "wokwi-pushbutton", "id": "btn_open", "top": 20, "left": -150, "attrs": { "color": "green" } },
     { "type": "wokwi-pushbutton", "id": "btn_close", "top": 100, "left": -150, "attrs": { "color": "red" } },
     { "type": "wokwi-resistor", "id": "r1", "top": 200, "left": -150, "attrs": { "value": "220" } },
-    { "type": "wokwi-led", "id": "led1", "top": 260, "left": -140, "attrs": { "color": "yellow" } }
+    { "type": "wokwi-led", "id": "led1", "top": 260, "left": -140, "attrs": { "color": "yellow" } },
+    { "type": "wokwi-dht22", "id": "dht1", "top": 170, "left": 230, "attrs": {} }
   ],
   "connections": [
     [ "esp:TX0", "$serialMonitor:RX", "", [] ],
@@ -36,6 +37,10 @@
 
     [ "esp:D27", "r1:1", "orange", [] ],
     [ "r1:2", "led1:A", "orange", [] ],
-    [ "led1:C", "esp:GND.2", "black", [] ]
+    [ "led1:C", "esp:GND.2", "black", [] ],
+
+    [ "dht1:VCC", "esp:3V3", "red", [] ],
+    [ "dht1:GND", "esp:GND.2", "black", [] ],
+    [ "dht1:SDA", "esp:D4", "cyan", [] ]
   ]
 }

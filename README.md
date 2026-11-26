@@ -37,6 +37,7 @@ Proyek mata kuliah **Teknologi IoT**, Program Studi S1 Informatika, Fakultas Tek
 | :--- | :--- | :--- | :--- |
 | **Simulasi Sensor Hujan (Potensiometer)** | `GPIO 34` | Analog (ADC1) | Skala 0–4095 dipetakan ke 0–100% intensitas hujan |
 | **Sensor Cahaya (LDR Module)** | `GPIO 35` | Analog (ADC1) | Skala 0–4095 dipetakan ke 0–100% tingkat terang |
+| **Sensor Suhu & Kelembapan (DHT22)** | `GPIO 4` | Digital (OneWire) | Suhu (°C) dan kelembapan relatif (%), pembacaan setiap 2 detik |
 | **Motor Servo (SG90 / Actuator)** | `GPIO 18` | PWM Timer 0 | Penggerak mekanik rak: `0°` (Terbuka), `90°` (Tertutup) |
 | **Limit Switch Terbuka (Hijau)** | `GPIO 25` | `INPUT_PULLUP` | Mendeteksi batas akhir rel posisi terbuka (*Active LOW*) |
 | **Limit Switch Tertutup (Merah)** | `GPIO 26` | `INPUT_PULLUP` | Mendeteksi batas akhir rel posisi tertutup (*Active LOW*) |
@@ -66,7 +67,8 @@ stateDiagram-v2
 ### Ambang Batas Logika Operasional
 * **Deteksi Hujan:** Hujan aktif jika `rain_pct >= 30%` $\rightarrow$ Servo bergerak menutup ke `90°`.
 * **Histeresis & Stabilisasi Reda:** Hujan dinyatakan mereda jika `rain_pct <= 20%` dan stabil bertahan selama minimal **5000 ms** (`RAIN_CLEAR_MS`).
-* **Pembukaan Otomatis:** Setelah hujan berhenti dan cuaca terik (`light_pct >= 40%`) $\rightarrow$ Servo membuka ke `0°`.
+* **Pembukaan Otomatis:** Setelah hujan berhenti dan cuaca terik (`light_pct >= 40%`) serta kelembapan normal (`humidity < 85%`) $\rightarrow$ Servo membuka ke `0°`.
+* **Proteksi Kelembapan Tinggi:** Jika kelembapan udara `>= 85%` meskipun tidak hujan dan cuaca terang, penutup tetap tertutup untuk melindungi ikan dari kondisi udara yang terlalu lembap.
 * **Deteksi Gangguan (Fault Protection):**
   * Jika kedua limit switch tertekan secara bersamaan $\rightarrow$ status seketika `FAULT`.
   * Jika servo telah mencapai target sudut tetapi limit switch tidak tertekan dalam **8000 ms** (`LIMIT_TIMEOUT_MS`) $\rightarrow$ status beralih ke `FAULT`.
@@ -101,7 +103,9 @@ Base topic: `unib/fishslide/kelompok16/node01`
     "rain_pct": 78,
     "ldr_raw": 820,
     "light_pct": 80,
-    "raining": true
+    "raining": true,
+    "temp_c": 28.5,
+    "humidity": 72.3
   },
   "cover": {
     "status": "CLOSED",
@@ -161,7 +165,7 @@ Base topic: `unib/fishslide/kelompok16/node01`
 ## 6. Pengujian & Status Verifikasi
 
 ### A. Pengujian Logika Otomatis (Python Test Suite)
-Proyek ini dilengkapi dengan modul pengujian regresi otomatis berbasis Python (`firmware/test/test_scenarios.py`) yang memverifikasi 14 skenario kritis:
+Proyek ini dilengkapi dengan modul pengujian regresi otomatis berbasis Python (`firmware/test/test_scenarios.py`) yang memverifikasi 16 skenario kritis:
 
 ```powershell
 python firmware/test/test_scenarios.py
@@ -181,6 +185,8 @@ python firmware/test/test_scenarios.py
 * `test_12_debounce_tombol_filter_noise` : **LULUS (OK)** — Verifikasi algoritma debounce 30 ms mengabaikan *spike* noise sesaat (<30 ms).
 * `test_13_mqtt_sanitasi_whitespace_dan_case` : **LULUS (OK)** — Pembersihan whitespace/newline (`\r\n`) dan *case-insensitivity* payload MQTT.
 * `test_14_identitas_dan_topik_mqtt_kelompok16` : **LULUS (OK)** — Verifikasi integritas topik resmi Kelompok 16 (`telemetry`, `cmd`, `status`, `event`).
+* `test_15_kelembaban_tinggi_tutup_penutup` : **LULUS (OK)** — Penutup tetap tertutup jika kelembapan >= 85% meskipun tidak hujan dan cuaca terang.
+* `test_16_kelembaban_normal_buka_penutup` : **LULUS (OK)** — Penutup terbuka kembali jika kelembapan normal (< 85%) dan cuaca terang setelah hujan reda.
 
 > **Catatan Metodologi Pengujian:** Test suite Python menguji model perilaku (*behavioral state machine*) yang mereplikasi fungsi logika, histeresis, debouncing, dan sanitasi string dari `firmware/src/main.cpp`. Pengujian ini tidak menggantikan eksekusi firmware di chip fisik atau runtime emulator.
 
