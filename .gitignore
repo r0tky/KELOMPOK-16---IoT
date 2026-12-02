@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+*.egg-info/
+
+# PlatformIO / ESP32
+.pio/
+esp32_wokwi/.pio/
+esp32_wokwi/.vscode/.browse.c_cpp.db*
+esp32_wokwi/.vscode/c_cpp_properties.json
+esp32_wokwi/.vscode/launch.json
+
+# Mosquitto runtime persistence & logs
+mosquitto/data/*
+!mosquitto/data/.gitkeep
+mosquitto/log/*
+!mosquitto/log/.gitkeep
+
+# Temporary & OS files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,16 @@
+{
+  "group_id": "ganti-group-id",
+  "project_id": "lab04-irigasi",
+  "node_id": "esp32-01",
+  "sim_node_id": "sim-node-01",
+  "broker": {
+    "local_host": "127.0.0.1",
+    "local_port": 1883,
+    "local_ws_port": 9001,
+    "wokwi_public_host": "broker.hivemq.com",
+    "wokwi_public_port": 1883
+  },
+  "keepalive_sec": 10,
+  "soil_dry_threshold_pct": 30.0,
+  "soil_recovery_threshold_pct": 35.0
+}
