@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FishSlide IoT Dashboard — Kelompok 16</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">FS</div>
+      <div>
+        <h1>FishSlide IoT Dashboard</h1>
+        <p class="subtitle">Penutup Geser Penjemuran Ikan Otomatis · Kelompok 16 UNIB</p>
+      </div>
+    </div>
+    <div class="status-pills">
+      <span id="pill-ws" class="pill pill-off">WS: Terputus</span>
+      <span id="pill-device" class="pill pill-warn">ESP32: Menunggu</span>
+      <span id="pill-mqtt" class="pill pill-off">MQTT: Offline</span>
+      <span id="pill-serial" class="pill pill-off">USB: Terputus</span>
+      <a class="btn-link" href="/docs" target="_blank" rel="noopener">Swagger /docs</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Toolbar Koneksi USB Serial & Mode Demo -->
+    <section class="card toolbar-card">
+      <div class="toolbar-group">
+        <span class="toolbar-label">Koneksi Langsung ESP32 (USB Serial)</span>
+        <div class="toolbar-controls">
+          <select id="serial-port-select" aria-label="Pilih Port COM">
+            <option value="">Memuat port COM...</option>
+          </select>
+          <button id="btn-refresh-ports" class="btn btn-secondary" type="button">Refresh</button>
+          <button id="btn-serial-toggle" class="btn btn-primary" type="button">Sambungkan USB</button>
+        </div>
+      </div>
+
+      <div class="toolbar-group">
+        <span class="toolbar-label">Simulator Lokal (Uji Tanpa ESP32)</span>
+        <div class="toolbar-controls">
+          <button id="btn-demo-toggle" class="btn btn-secondary" type="button">Aktifkan Demo</button>
+          <button class="btn btn-chip" data-weather="rain" type="button">Simulasi Hujan</button>
+          <button class="btn btn-chip" data-weather="bright" type="button">Simulasi Terang</button>
+          <button class="btn btn-chip" data-weather="cloudy" type="button">Simulasi Mendung</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hero Visualisasi Atap Geser & Kendali -->
+    <section class="grid-hero">
+      <article class="card hero-card">
+        <div class="card-header">
+          <div>
+            <h2>Visualisasi Penutup Geser &amp; Aktuator</h2>
+            <p class="muted" id="last-update">Belum ada data masuk — sambungkan ESP32, MQTT, atau aktifkan Demo.</p>
+          </div>
+          <div class="badges">
+            <span id="badge-exec" class="badge badge-ok">EXEC: NON_BLOCKING</span>
+            <span id="badge-mode" class="badge badge-neutral">MODE: —</span>
+            <span id="badge-cover" class="badge badge-neutral">STATUS: —</span>
+          </div>
+        </div>
+
+        <div class="cover-stage" id="cover-stage">
+          <div class="sky-indicator" id="sky-indicator"></div>
+          <div class="rack-base">
+            <div class="fish-row" aria-hidden="true">
+              <span class="fish">🐟</span>
+              <span class="fish">🐟</span>
+              <span class="fish">🐟</span>
+              <span class="fish">🐟</span>
+            </div>
+            <span class="rack-label">Area Penjemuran Ikan</span>
+          </div>
+          <div class="sliding-roof" id="sliding-roof">
+            <span>Atap Penutup</span>
+          </div>
+        </div>
+
+        <div class="actuator-bar">
+          <div class="actuator-stat">
+            <span class="label">Sudut Servo</span>
+            <strong id="servo-angle">0°</strong>
+            <span class="muted">Target: <span id="servo-target">0°</span></span>
+          </div>
+          <div class="actuator-stat">
+            <span class="label">LED Indikator (GPIO 2 / 27)</span>
+            <div class="led-row">
+              <span id="virtual-led" class="led led-off"></span>
+              <span id="led-label" class="muted">Padam</span>
+            </div>
+          </div>
+          <div class="actuator-stat">
+            <span class="label">Sumber Data Aktif</span>
+            <strong id="data-source">—</strong>
+            <span class="muted">Seq #<span id="seq-num">0</span></span>
+          </div>
+        </div>
+      </article>
+
+      <article class="card control-card">
+        <h2>Kendali Jarak Jauh</h2>
+        <p class="muted">Perintah dikirim ke ESP32 via MQTT, USB Serial, atau Demo Simulator.</p>
+        <div class="control-buttons">
+          <button id="btn-open" class="btn btn-open" type="button">Buka Penutup (o)</button>
+          <button id="btn-close" class="btn btn-close" type="button">Tutup Penutup (c)</button>
+          <button id="btn-auto" class="btn btn-auto" type="button">Mode Otomatis (a)</button>
+        </div>
+        <div id="cmd-feedback" class="cmd-feedback muted">Siap menerima perintah.</div>
+
+        <div class="rules-box">
+          <h3>Uji Lab-0: Blocking vs Non-Blocking</h3>
+          <div class="exec-buttons">
+            <button id="btn-nonblocking" class="btn btn-exec-active" type="button">Non-Blocking (millis)</button>
+            <button id="btn-blocking" class="btn btn-secondary" type="button">Blocking (delay 2s)</button>
+          </div>
+          <p class="muted" style="margin:6px 0 0;font-size:0.76rem;">Coba tekan tombol <code>BOOT</code> di ESP32 atau Buka/Tutup pada kedua mode untuk membandingkan jeda respons.</p>
+        </div>
+
+        <div class="rules-box">
+          <h3>Ambang Logika Otomatis</h3>
+          <ul>
+            <li><strong>Hujan Terdeteksi:</strong> <code>rain_pct &ge; 30%</code> &rarr; Tutup segera</li>
+            <li><strong>Histeresis Reda:</strong> <code>rain_pct &le; 20%</code> stabil 5 detik</li>
+            <li><strong>Buka Otomatis:</strong> Hujan berhenti &amp; cahaya terang (<code>&ge; 40%</code>)</li>
+          </ul>
+        </div>
+      </article>
+    </section>
+
+    <!-- Kartu Sensor -->
+    <section class="grid-sensors">
+      <article class="card sensor-card">
+        <div class="sensor-head">
+          <span class="sensor-title">Sensor Hujan (GPIO 34)</span>
+          <span id="badge-rain" class="badge badge-neutral">Kering</span>
+        </div>
+        <div class="sensor-value"><span id="rain-pct">0</span><small>%</small></div>
+        <div class="meter-track">
+          <div id="rain-bar" class="meter-fill meter-rain" style="width: 0%;"></div>
+          <span class="marker" style="left: 20%;" title="Batas Reda 20%"></span>
+          <span class="marker marker-warn" style="left: 30%;" title="Batas Hujan 30%"></span>
+        </div>
+        <div class="sensor-meta">
+          <span>Tegangan: <strong id="rain-mv">—</strong></span>
+          <span>ADC Raw: <strong id="rain-raw">—</strong></span>
+        </div>
+      </article>
+
+      <article class="card sensor-card">
+        <div class="sensor-head">
+          <span class="sensor-title">Sensor Cahaya LDR (GPIO 35)</span>
+          <span id="badge-light" class="badge badge-neutral">—</span>
+        </div>
+        <div class="sensor-value"><span id="light-pct">0</span><small>%</small></div>
+        <div class="meter-track">
+          <div id="light-bar" class="meter-fill meter-light" style="width: 0%;"></div>
+          <span class="marker" style="left: 40%;" title="Ambang Terang 40%"></span>
+        </div>
+        <div class="sensor-meta">
+          <span>LDR Raw: <strong id="ldr-raw">—</strong></span>
+          <span>Ambang Buka: <strong>40%</strong></span>
+        </div>
+      </article>
+
+      <article class="card sensor-card">
+        <div class="sensor-head">
+          <span class="sensor-title">Suhu &amp; Kelembapan (DHT22)</span>
+          <span id="badge-dht" class="badge badge-neutral">Opsional</span>
+        </div>
+        <div class="dht-values">
+          <div>
+            <div class="sensor-value small"><span id="temp-c">—</span><small>&deg;C</small></div>
+            <span class="muted">Suhu Udara</span>
+          </div>
+          <div>
+            <div class="sensor-value small"><span id="humidity-pct">—</span><small>%</small></div>
+            <span class="muted">Kelembapan</span>
+          </div>
+        </div>
+        <div class="sensor-meta">
+          <span id="dht-note">Aktif pada mode Wokwi / jika DHT22 terpasang.</span>
+        </div>
+      </article>
+
+      <article class="card sensor-card">
+        <div class="sensor-head">
+          <span class="sensor-title">Ringkasan Statistik (50 Sampel)</span>
+          <span class="badge badge-info">Live</span>
+        </div>
+        <div class="stats-grid">
+          <div><span class="muted">Rata-rata Hujan</span><strong id="stat-rain-avg">0%</strong></div>
+          <div><span class="muted">Maks Hujan</span><strong id="stat-rain-max">0%</strong></div>
+          <div><span class="muted">Rata-rata Cahaya</span><strong id="stat-light-avg">0%</strong></div>
+          <div><span class="muted">Uptime Node</span><strong id="uptime-text">0 dtk</strong></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Grafik & Log Event -->
+    <section class="grid-bottom">
+      <article class="card chart-card">
+        <div class="card-header">
+          <h2>Grafik Real-Time Sensor (60 Paket Terakhir)</h2>
+          <div class="chart-legend">
+            <span class="legend-item"><i class="dot dot-rain"></i> Hujan (%)</span>
+            <span class="legend-item"><i class="dot dot-light"></i> Cahaya (%)</span>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="telemetry-chart"></canvas>
+        </div>
+      </article>
+
+      <article class="card log-card">
+        <div class="card-header">
+          <h2>Log Event &amp; Aktivitas</h2>
+          <span class="muted" id="event-count">0 event</span>
+        </div>
+        <ul id="event-list" class="event-list">
+          <li class="event-empty">Belum ada event tercatat.</li>
+        </ul>
+      </article>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
