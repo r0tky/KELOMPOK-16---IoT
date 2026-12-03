@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+*.egg-info/
+
+# PlatformIO / ESP32
+.pio/
+esp32_sender_wokwi/.pio/
+esp32_sender_wokwi/.vscode/
+
+# Runtime artifacts (CBOR archive, SQLite store-and-forward DB, Mosquitto data/logs)
+*.cbor
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+lab03_minggu_04_edge_gateway/runtime_data/
+lab03_minggu_04_edge_gateway/mosquitto/data/*
+!lab03_minggu_04_edge_gateway/mosquitto/data/.gitkeep
+lab03_minggu_04_edge_gateway/mosquitto/log/*
+!lab03_minggu_04_edge_gateway/mosquitto/log/.gitkeep
+
+# Temporary, credentials & OS files
+.env
+*.pem
+*.key
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,55 @@
+services:
+  local-broker:
+    image: eclipse-mosquitto:2.0
+    container_name: minggu4-local-broker
+    restart: unless-stopped
+    ports:
+      - "${MQTT_HOST_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/broker/uptime' -C 1 -W 3 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  simulated-sender:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: minggu4-simulated-sender
+    restart: unless-stopped
+    command: ["python", "simulated_sender.py", "--mode", "tcp", "--host", "0.0.0.0", "--port", "5000", "--interval", "2.0"]
+    ports:
+      - "${SIM_HOST_PORT:-5000}:5000"
+
+  gateway-bridge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: minggu4-gateway-bridge
+    restart: unless-stopped
+    depends_on:
+      local-broker:
+        condition: service_healthy
+    environment:
+      SERIAL_PORT: ${SERIAL_PORT:-socket://simulated-sender:5000}
+      BAUD_RATE: ${BAUD_RATE:-115200}
+      SERIAL_TIMEOUT: ${SERIAL_TIMEOUT:-3.0}
+      RECONNECT_DELAY: ${RECONNECT_DELAY:-2.0}
+      MQTT_HOST: local-broker
+      MQTT_PORT: "1883"
+      CBOR_ARCHIVE_PATH: /app/data/telemetry_archive.cbor
+      SQLITE_DB_PATH: /app/data/pending_telemetry.db
+    volumes:
+      - ./runtime_data:/app/data
+    # Mode Perangkat Keras Fisik (Raspberry Pi / Linux):
+    # Hapus komentar di bawah dan set SERIAL_PORT=/dev/ttyUSB0
+    # devices:
+    #   - "/dev/ttyUSB0:/dev/ttyUSB0"
+
+volumes:
+  mosquitto_data:
+  mosquitto_log:
