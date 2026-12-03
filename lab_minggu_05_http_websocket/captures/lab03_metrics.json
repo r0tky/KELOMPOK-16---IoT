@@ -1,0 +1,109 @@
+{
+  "pcap_file": "D:\\kuliah\\semester 5\\Tugas\\IOT\\minggu 5\\lab_minggu_05_http_websocket\\captures\\lab03_http_ws.pcap",
+  "total_captured_segments": 30,
+  "http_post_seq3": {
+    "payload_json_bytes": 110,
+    "http_header_bytes": 217,
+    "http_total_app_bytes": 327,
+    "wireshark_frame_bytes_eth_ip_tcp": 381,
+    "wireshark_loopback_frame_bytes": 371,
+    "overhead_app_bytes": 217
+  },
+  "ws_frame_seq4_client_to_server": {
+    "fin": true,
+    "opcode": 1,
+    "masked": true,
+    "ws_header_bytes": 6,
+    "payload_bytes": 110,
+    "ws_frame_bytes": 116,
+    "eth_ip_tcp_frame_bytes": 170,
+    "payload_text": "{\"node_id\":\"esp32-bengkulu-01\",\"seq\":4,\"temp_c\":30.25,\"hum_pct\":71.8,\"water_level_cm\":93.1,\"pump_state\":\"OFF\"}"
+  },
+  "ws_frame_cmd_server_to_client": {
+    "fin": true,
+    "opcode": 1,
+    "masked": false,
+    "ws_header_bytes": 4,
+    "payload_bytes": 159,
+    "ws_frame_bytes": 163,
+    "eth_ip_tcp_frame_bytes": 217,
+    "payload_text": "{\"type\":\"ACTUATOR_CMD\",\"node_id\":\"esp32-bengkulu-01\",\"pump_state\":\"ON\",\"source\":\"DASHBOARD\",\"server_ts_ms\":1796286146925.138,\"client_ts_ms\":1796286146924.9358}"
+  },
+  "ws_handshake": {
+    "request": "GET /ws/device/esp32-bengkulu-01 HTTP/1.1\r\nHost: 127.0.0.1:18080\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: IwkasUHEicwc8588twuj5Q==\r\nSec-WebSocket-Version: 13\r\nUser-Agent: Python/3.14 websockets/17.1\r\n\r\n",
+    "response": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: axnmR7tFsa/VDN2xFS9wzTu3HSY=\r\ndate: Thu, 03 Dec 2026 08:22:26 GMT\r\nserver: uvicorn\r\n\r\n",
+    "sec_websocket_key": "IwkasUHEicwc8588twuj5Q==",
+    "computed_sec_websocket_accept": "axnmR7tFsa/VDN2xFS9wzTu3HSY="
+  },
+  "functional_results": {
+    "http_201": {
+      "status": 201,
+      "body": {
+        "status": "accepted",
+        "desired_pump_state": "OFF",
+        "alert": false,
+        "seq": 1
+      }
+    },
+    "http_422": {
+      "status": 422,
+      "body": {
+        "detail": [
+          {
+            "type": "greater_than_equal",
+            "loc": [
+              "body",
+              "temp_c"
+            ],
+            "msg": "Input should be greater than or equal to -40",
+            "input": -99.0,
+            "ctx": {
+              "ge": -40.0
+            }
+          }
+        ]
+      }
+    },
+    "ws_push": {
+      "cmd": {
+        "type": "ACTUATOR_CMD",
+        "node_id": "esp32-bengkulu-01",
+        "pump_state": "ON",
+        "source": "DASHBOARD",
+        "server_ts_ms": 1796286146925.138,
+        "client_ts_ms": 1796286146924.9358
+      },
+      "ack": {
+        "node_id": "esp32-bengkulu-01",
+        "pump_state": "ON",
+        "source": "DASHBOARD",
+        "server_rtt_ms": 0.5,
+        "e2e_latency_ms": 0.7,
+        "timestamp": "2026-12-03T08:22:26.925642+00:00"
+      },
+      "measured_rtt_ms": 0.86
+    },
+    "c6_flood": {
+      "http_resp": {
+        "status": "accepted",
+        "desired_pump_state": "ON",
+        "alert": true,
+        "seq": 5
+      },
+      "auto_cmd": {
+        "type": "ACTUATOR_CMD",
+        "node_id": "esp32-bengkulu-01",
+        "pump_state": "ON",
+        "source": "AUTO_FLOOD_GUARD",
+        "server_ts_ms": 1796286146926.628
+      }
+    },
+    "c6_stats": {
+      "window_size": 50,
+      "sample_count": 4,
+      "avg_water_level_cm": 109.83,
+      "min_water_level_cm": 88.5,
+      "max_water_level_cm": 165.4
+    }
+  }
+}
