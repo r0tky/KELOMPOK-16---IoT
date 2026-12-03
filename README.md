@@ -1,8 +1,5 @@
 # Praktikum IoT Minggu ke-6 (Lab-4)
 ## Broker Mosquitto 2.0, MQTT Pub/Sub, QoS 0/1/2, Retained Message, Persistent Session, LWT & ESP32 Wokwi
-
-Implementasi proyek praktikum Lab-4 berdasarkan panduan [Praktikum_Minggu_06_MQTT_Broker_QoS_LWT.pdf](file:///c:/IoT/Minggu%206/Praktikum_Minggu_06_MQTT_Broker_QoS_LWT.pdf).
-
 ---
 
 ## 1. Struktur Proyek
